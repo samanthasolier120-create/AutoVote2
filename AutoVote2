@@ -1,17 +1,18 @@
--- Script AutoVote Dinámico Blindado (10 clics/segundo + Sigue la tarjeta de posición)
+-- Script AutoVote Máxima Velocidad (Búsqueda desacoplada sin lag)
 local Players = game:GetService("Players")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 local LocalPlayer = Players.LocalPlayer
 
-local TargetName = "Rayane" -- Cambia esto por la concursante que toque
-local VelocidadClic = 0.08 -- 10 clics por segundo (0.08 de pausa + 0.02 de pulso)
+local TargetName = "Dayane" -- Cambia esto por la concursante que toque
+local VelocidadClic = 0.04 -- Máximo práctico sin saturar (~20 clics/s)
 local scriptActivo = false
+local cachedCard = nil
 
 -- Crear Interfaz Flotante
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "AutoVoteDinamico"
+screenGui.Name = "AutoVoteMaxSpeed"
 screenGui.ResetOnSpawn = false
 
 pcall(function() screenGui.Parent = CoreGui end)
@@ -57,7 +58,7 @@ btnCorner.Parent = toggleButton
 local function toggleState()
     scriptActivo = not scriptActivo
     if scriptActivo then
-        statusLabel.Text = "AHORA: ON (Tecla 'V')"
+        statusLabel.Text = "AHORA: MAX (Tecla 'V')"
         statusLabel.TextColor3 = Color3.fromRGB(60, 255, 60)
         toggleButton.Text = "DESACTIVAR (V)"
         toggleButton.BackgroundColor3 = Color3.fromRGB(180, 40, 40)
@@ -66,6 +67,7 @@ local function toggleState()
         statusLabel.TextColor3 = Color3.fromRGB(255, 60, 60)
         toggleButton.Text = "ACTIVAR (V)"
         toggleButton.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+        cachedCard = nil
     end
 end
 
@@ -77,7 +79,6 @@ end)
 
 toggleButton.MouseButton1Click:Connect(toggleState)
 
--- Comprueba que tanto el texto como toda la tarjeta estén visibles de verdad
 local function esVisible(guiObject)
     local actual = guiObject
     while actual and actual:IsA("GuiObject") do
@@ -89,7 +90,6 @@ local function esVisible(guiObject)
     return true
 end
 
--- Busca dinámicamente la tarjeta visible sin confundirse con la lista de jugadores
 local function findTargetCard()
     local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
     if not playerGui then return nil end
@@ -99,13 +99,11 @@ local function findTargetCard()
            and string.find(string.lower(element.Text), string.lower(TargetName))
            and not element:FindFirstAncestorOfClass("BillboardGui") then
             
-            -- Ignora textos ocultos o en la barra superior de jugadores
             if esVisible(element) and element.AbsolutePosition.Y > 80 then
                 local current = element.Parent
                 while current and current ~= playerGui do
                     if current:IsA("Frame") or current:IsA("ImageButton") or current:IsA("TextButton") then
                         local size = current.AbsoluteSize
-                        -- Tamaño típico de tarjeta de votación
                         if size.X > 90 and size.X < 450 and size.Y > 110 and size.Y < 550 then
                             return current
                         end
@@ -118,26 +116,36 @@ local function findTargetCard()
     return nil
 end
 
--- Bucle de clics a máxima velocidad (10 por segundo)
+-- Hilo 1: Rastrea y guarda la tarjeta cada 0.4s (cero consumo de CPU)
 task.spawn(function()
     while true do
         if scriptActivo then
-            local targetCard = findTargetCard()
-            
-            if targetCard then
-                local absPos = targetCard.AbsolutePosition
-                local absSize = targetCard.AbsoluteSize
-                local clickX = absPos.X + (absSize.X / 2)
-                local clickY = absPos.Y + (absSize.Y / 2) + 36
-                
-                VirtualInputManager:SendMouseButtonEvent(clickX, clickY, 0, true, game, 1)
-                task.wait(0.02)
-                VirtualInputManager:SendMouseButtonEvent(clickX, clickY, 0, false, game, 1)
+            if not cachedCard or not cachedCard.Parent or not esVisible(cachedCard) then
+                cachedCard = findTargetCard()
             end
+            task.wait(0.4)
+        else
+            task.wait(0.2)
+        end
+    end
+end)
+
+-- Hilo 2: Dispara clics a máxima velocidad sobre la tarjeta guardada
+task.spawn(function()
+    while true do
+        if scriptActivo and cachedCard and cachedCard.Parent then
+            local absPos = cachedCard.AbsolutePosition
+            local absSize = cachedCard.AbsoluteSize
+            local clickX = absPos.X + (absSize.X / 2)
+            local clickY = absPos.Y + (absSize.Y / 2) + 36
+            
+            VirtualInputManager:SendMouseButtonEvent(clickX, clickY, 0, true, game, 1)
+            task.wait(0.01)
+            VirtualInputManager:SendMouseButtonEvent(clickX, clickY, 0, false, game, 1)
             
             task.wait(VelocidadClic)
         else
-            task.wait(0.2)
+            task.wait(0.1)
         end
     end
 end)
