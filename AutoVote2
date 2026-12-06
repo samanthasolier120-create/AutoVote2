@@ -5,7 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 local LocalPlayer = Players.LocalPlayer
 
-local TargetName = "Babi Muniz" -- Cambia esto por la concursante que toque
+local TargetName = "Renata" -- Cambia esto por la concursante que toque
 local VelocidadClic = 0.04 -- Máximo práctico sin saturar (~20 clics/s)
 local scriptActivo = false
 local cachedCard = nil
